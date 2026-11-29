@@ -95,7 +95,7 @@ bool CheckMajorEMCY() {
  * @param code  32-bit EMCY error code.
  */
 
-void _PushMinor(uint8_t node, uint32_t code) {
+static void _PushMinor(uint8_t node, uint32_t code) {
     EMCYStruct p;
     p.EMCYNode = node;
     p.errorCode = code;
@@ -122,7 +122,7 @@ void _PushMinor(uint8_t node, uint32_t code) {
  * @param node  Node ID that generated the error.
  * @param code  32-bit EMCY error code.
  */
-void _PushMajor(uint8_t node, uint32_t code) {
+static void _PushMajor(uint8_t node, uint32_t code) {
     EMCYStruct p;
     p.EMCYNode = node;
     p.errorCode = code;
@@ -244,4 +244,3 @@ void SendEMCY(uint8_t priority, uint8_t nodeID, uint32_t errorCode) {
         }
     }
 }
- 
