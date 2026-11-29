@@ -23,13 +23,13 @@
 volatile bool sdoResponseReady = false;
 twai_message_t sdoResponse;
 
-void _StoreSDOResponse(const twai_message_t& msg) {
+void StoreSDOResponse(const twai_message_t& msg) {
     sdoResponse = msg;
     sdoResponseReady = true;
 }
 
 // Handle SDO transmits
-void _HandleSDO(const twai_message_t& rxMsg, uint8_t nodeID) {
+void HandleSDO(const twai_message_t& rxMsg, uint8_t nodeID) {
     uint16_t index = rxMsg.data[1] | (rxMsg.data[2] << 8);
     uint8_t subindex = rxMsg.data[3];
     uint8_t cmd = rxMsg.data[0];

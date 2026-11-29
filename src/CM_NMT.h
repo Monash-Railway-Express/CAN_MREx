@@ -1,17 +1,18 @@
 /**
  * @file CM_NMT.h
- * @brief CAN MREX Network managment tool file
+ * @brief CAN MREx Network Management (NMT) interface.
  *
  * @details
- * Longer description of what this file does, what it uses,
- * what other files are connected, etc.
+ * Declares the NMT state values, NMT command specifiers and the functions
+ * used to handle received NMT commands and send NMT commands to other nodes
+ * over TWAI.
  *
  * @author Chiara Gillam
  *
  * @date_created     12/09/2025
- * @date_modified    22/05/2026
+ * @date_modified    29/11/2026
  *
- * @version 1.13.1
+ * @version 2.0.0
  *
  * @organisation MREX
  *
@@ -34,9 +35,32 @@
 #define NMT_CMD_STOP 0x02
 #define NMT_CMD_ENTER_PREOP 0x80
 
+// NMT frame
+#define NMT_COB_ID            0x000
+#define NMT_BROADCAST_NODE_ID 0x00  // Target node ID that addresses all nodes
+
 enum class NMTCommand { Start, EnterPreOp, Stop };
 
-void _HandleNMT(const twai_message_t& rxMsg, uint8_t nodeID);
-void sendNMT(NMTCommand command, uint8_t targetNodeID);
+/**
+ * @brief Handle a received NMT command.
+ *
+ * Ignores commands addressed to other nodes. Applies the command if the
+ * transition is valid from the current state, otherwise sends a minor EMCY.
+ * Side effect: updates the global od_node_operating_mode.
+ *
+ * @param rxMsg   Received NMT frame.
+ * @param nodeID  This node's ID, used to check the frame's target.
+ */
+void HandleNMT(const twai_message_t& rxMsg, uint8_t nodeID);
 
-#endif
+/**
+ * @brief Send an NMT command to a node.
+ *
+ * Sends a major EMCY if transmission fails.
+ *
+ * @param command       NMT command to send.
+ * @param targetNodeID  Node ID to command (NMT_BROADCAST_NODE_ID = all nodes).
+ */
+void SendNMT(NMTCommand command, uint8_t targetNodeID);
+
+#endif  // CM_NMT_H

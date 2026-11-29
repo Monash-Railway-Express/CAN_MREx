@@ -1,5 +1,5 @@
 /**
- * @file CAN_MREx.cpp
+ * @file CAN_MREx.h
  * @brief CAN MREx entry point
  *
  * @details
@@ -8,9 +8,9 @@
  * @author Chiara Gillam
  *
  * @date_created     13/09/2025
- * @date_modified    22/05/2026
+ * @date_modified    29/11/2026
  *
- * @version 1.13.1
+ * @version 2.0.0
  *
  * @organisation MREX
  *
@@ -38,6 +38,6 @@
  *
  * @return void
  */
-void CAN_Task(void* pvParameters);
+void CanTask(void* pvParameters);
 
-#endif
+#endif // CAN_MREX_H

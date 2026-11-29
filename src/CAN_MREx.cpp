@@ -8,9 +8,9 @@
  * @author Chiara Gillam
  *
  * @date_created     13/09/2025
- * @date_modified    22/05/2026
+ * @date_modified    29/11/2026
  *
- * @version 1.13.1
+ * @version 2.0.0
  *
  * @organisation MREX
  *
@@ -19,11 +19,13 @@
 
 #include "CAN_MREx.h"
 
-void CAN_Task(void* pvParameters) {
+#define CAN_TASK_YIELD_TICKS 1
+
+void CanTask(void* pvParameters) {
     uint8_t nodeID = *(uint8_t*)pvParameters;
 
     while (true) {
         HandleCAN(nodeID);
-        vTaskDelay(1);  // yield to scheduler
+        vTaskDelay(CAN_TASK_YIELD_TICKS);  // yield to scheduler
     }
 }

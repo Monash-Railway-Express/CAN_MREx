@@ -451,6 +451,24 @@ You can now using the verify button check your code.
 
 # A deeper dive
 
+To get started understanding how CAN MREx is structured we should start with the file system.
+
+The three top level files that make everything work are CAN_MREx CM_Config and CM_Handler
+
+## High level files
+
+**CAN_MREx.cpp / CANMREx.h**
+In this file we create a FreeRTOS task that includes the HandleCAN function from our CM_Handle file that can be pinned to a core and allcoated memory space in whatever program we use CAN MREx in. It is also the entry point to all fucntions in this library and is the only file needed to be included. 
+
+**CM_Config.cpp / CM_Config.h**
+This is where our CAN configuation is setup. It inludes the InitCANMREx funciton which must be called once before the task is started. It also initalises any TPDOs and RPDOs that have been setup, the OD and the heartbeat consumer table.
+
+**CM_Handler.cpp / CM_Handler.h**
+This is the main loop that is run continuosly for CAN frames to be processed and sent.
+
+## low level files
+The low level files include all of the code that makes each fucntion of CAN MREx work. For example all code for SDOs are in the CM_SDO.cpp and CM_SDO.h files and then the high level functions from those files are used in our HandleCAN loop.
+
 
 # Testing process 
 
