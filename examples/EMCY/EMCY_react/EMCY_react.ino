@@ -1,16 +1,25 @@
 /**
- * CAN MREX EMCY_react (Template) file
+ * @file EMCY_react.ino
+ * @brief CAN MREx example: reacts to a major EMCY from another node.
  *
- * File:            EMCY_react.ino
- * Organisation:    MREX
- * Author:          Chiara Gillam
- * Date Created:    13/09/2025
- * Last Modified:   14/03/2026
- * Version:         1.13.0
+ * @details
+ * This node starts in the operational state with its LED off. When a major
+ * EMCY arrives on the bus, CAN MREx puts the node into the stopped state and
+ * the LED turns on. Use it with EMCY_alert.ino on another node.
  *
+ * @author Chiara Gillam
+ *
+ * @date_created     13/09/2025
+ * @date_modified    29/11/2026
+ *
+ * @version 2.0.0
+ *
+ * @organisation MREX
+ *
+ * @see EMCY_alert.ino
  */
 
-#include <CAN_MREx.h>  // inlcudes all CAN MREX files
+#include <CAN_MREx.h>  // Includes all CAN MREx files
 
 // User code begin: ------------------------------------------------------
 // --- CAN MREx initialisation ---
@@ -18,8 +27,8 @@ uint8_t nodeID = 1;  // Change this to set your device's node ID
 
 // --- Pin Definitions ---
 #define TX_GPIO_NUM GPIO_NUM_5  // Set GPIO pin for CAN Transmit
-#define RX_GPIO_NUM GPIO_NUM_4  // Set GPIO pins for CAN Receive
-const int led = 17;
+#define RX_GPIO_NUM GPIO_NUM_4  // Set GPIO pin for CAN Receive
+const int led = 17;  // Turns on when the node is stopped
 
 // --- OD definitions ---
 
@@ -27,12 +36,12 @@ const int led = 17;
 
 void setup() {
     Serial.begin(115200);
-    delay(1000);
+    delay(1000);  // Give the serial monitor time to connect
     Serial.println("Serial Coms started at 115200 baud");
 
-    // Initialize CANMREX protocol
-    initCANMREX(TX_GPIO_NUM, RX_GPIO_NUM, nodeID);
-    xTaskCreatePinnedToCore(CAN_Task, "CAN Task", 4096, &nodeID, 3, NULL, 0);
+    // Initialise CAN MREx and run it on its own core
+    InitCANMREx(TX_GPIO_NUM, RX_GPIO_NUM, nodeID);
+    xTaskCreatePinnedToCore(CanTask, "CAN Task", 4096, &nodeID, 3, NULL, 0);
 
     // User code Setup Begin: -------------------------------------------------
     // --- Register OD entries ---
@@ -41,32 +50,51 @@ void setup() {
 
     // --- Register RPDOs ---
 
-    // --- ESP32 IO definitions
+    // --- ESP32 IO definitions ---
     pinMode(led, OUTPUT);
 
-    // User code Setup end ------------------------------------------------------
+    // Start operational so there is something for the EMCY to stop
+    od_node_operating_mode = NMT_OPERATIONAL;
 
-    nodeOperatingMode = 0x01;  // set operating mode to 0x01 initially
+    // User code Setup end ------------------------------------------------------
 }
 
 void loop() {
-    // User Code begin loop() ----------------------------------------------------
-    //  --- Stopped mode (This is default starting point) ---
-    if (nodeOperatingMode == 0x02) {
-        digitalWrite(led, HIGH);
-        Serial.println("Off state");
-    }
+    switch (od_node_operating_mode) {
+        case NMT_STOPPED:
+            StoppedMode();
+            break;
 
-    // --- Pre operational state (This is where you can do checks and make sure that everything is
-    // okay) ---
-    if (nodeOperatingMode == 0x80) {
-    }
+        case NMT_PRE_OPERATIONAL:
+            PreOpMode();
+            break;
 
-    // --- Operational state (Normal operating mode) ---
-    if (nodeOperatingMode == 0x01) {
-        digitalWrite(led, LOW);
-        Serial.println("On state");
-    }
+        case NMT_OPERATIONAL:
+            OperationalMode();
+            break;
 
-    // User code end loop() --------------------------------------------------------
+        default:
+            StoppedMode();  // fail-safe
+            break;
+    }
 }
+
+// User Code begin operating modes ------------------------------------------
+
+// --- Stopped mode (This is the default starting point) ---
+void StoppedMode() {
+    digitalWrite(led, HIGH);
+    Serial.println("Off state");
+}
+
+// --- Pre operational state (This is where you can do checks and make sure that everything is okay) ---
+void PreOpMode() {
+}
+
+// --- Operational state (Normal operating mode) ---
+void OperationalMode() {
+    digitalWrite(led, LOW);
+    Serial.println("On state");
+}
+
+// User code end operating modes --------------------------------------------
