@@ -1,13 +1,21 @@
 /**
- * CAN MREX Testing Transmit file
+ * @file Testing_transmit.ino
+ * @brief CAN MREx bench test: transmitting node (node 1).
  *
- * File:            Testing_transmit.ino
- * Organisation:    MREX
- * Author:          Chiara Gillam
- * Date Created:    10/03/2026
- * Last Modified:   14/03/2026
- * Version:         1.0.0
+ * @details
+ * Runs through SDO, TPDO, EMCY, NMT and heartbeat tests against node 2
+ * (Testing_receive.ino) and prints [PASS] / [FAIL] for each to serial.
  *
+ * @author Chiara Gillam
+ *
+ * @date_created     10/03/2026
+ * @date_modified    01/12/2026
+ *
+ * @version 2.0.0
+ *
+ * @organisation MREX
+ *
+ * @see Testing_receive.ino
  */
 
 #include "CAN_MREx.h"
@@ -16,8 +24,8 @@
 // CAN MREx configuration
 // -------------------------
 uint8_t nodeID = 1;
-#define TX_GPIO_NUM GPIO_NUM_14
-#define RX_GPIO_NUM GPIO_NUM_13
+#define TX_GPIO_NUM GPIO_NUM_5
+#define RX_GPIO_NUM GPIO_NUM_4
 
 // -------------------------
 // Test state machine
@@ -32,13 +40,18 @@ enum TestStage {
     TEST_COMPLETE
 };
 
-TestStage currentTest = TEST_INIT;
-unsigned long testTimer = 0;
+TestStage current_test = TEST_INIT;
+
+// --- OD definitions ---
+// OD 0x2000:01 – Test speed value. RW. Mapped to TPDO1.
+uint16_t od_speed = 0;
+// OD 0x2001:00 – Test brake value. RW. Mapped to TPDO1.
+uint8_t od_brake = 0;
 
 // -------------------------
 // Helper printing
 // -------------------------
-void printHeader(const char* name) {
+void PrintHeader(const char* name) {
     Serial.println();
     Serial.println("====================================");
     Serial.print("TEST: ");
@@ -46,17 +59,18 @@ void printHeader(const char* name) {
     Serial.println("====================================");
 }
 
-void printPass(const char* msg) {
+void PrintPass(const char* msg) {
     Serial.print("[PASS] ");
     Serial.println(msg);
 }
 
-void printFail(const char* msg) {
+void PrintFail(const char* msg) {
     Serial.print("[FAIL] ");
     Serial.println(msg);
 }
-void printHeartbeatTable() {
-    const nodeHeartbeat* table = getHeartbeatTable();
+
+void PrintHeartbeatTable() {
+    const nodeHeartbeat* table = GetHeartbeatTable();
 
     Serial.println("----- Heartbeat Table -----");
     for (uint8_t i = 0; i < MAX_NODES; i++) {
@@ -70,10 +84,6 @@ void printHeartbeatTable() {
     Serial.println("---------------------------");
 }
 
-// --- Helper variables ---
-uint16_t speed = 0;
-uint8_t brake = 0;
-
 // -------------------------
 // Setup
 // -------------------------
@@ -82,75 +92,77 @@ void setup() {
     delay(1000);
     Serial.println("CAN MREx Test transmit Starting...");
 
-    initCANMREX(TX_GPIO_NUM, RX_GPIO_NUM, nodeID);
-    xTaskCreatePinnedToCore(CAN_Task, "CAN Task", 6144, &nodeID, 3, NULL, 0);
+    InitCANMREx(TX_GPIO_NUM, RX_GPIO_NUM, nodeID);
+    xTaskCreatePinnedToCore(CanTask, "CAN Task", 6144, &nodeID, 3, NULL, 0);
 
-    nodeOperatingMode = 0x01;  // Start in Operational
+    od_node_operating_mode = NMT_OPERATIONAL;  // Start in Operational
 
-    registerODEntry(0x2000, 0x01, 2, sizeof(speed),
-                    &speed);  // Index, Subindex, Read Write access, Size, Data
-    registerODEntry(0x2001, 0x00, 2, sizeof(brake),
-                    &brake);  // Index, Subindex, Read Write access, Size, Data
+    RegisterODEntry(0x2000, 0x01, OD_ACCESS_RW, sizeof(od_speed),
+                    &od_speed);  // Index, Subindex, Read Write access, Size, Data
+    RegisterODEntry(0x2001, 0x00, OD_ACCESS_RW, sizeof(od_brake),
+                    &od_brake);  // Index, Subindex, Read Write access, Size, Data
 
-    configureTPDO(0, 0x180 + nodeID, 255, 10, 10);  // COB-ID, transType, inhibit, event
+    ConfigureTPDO(0, 0x180 + nodeID, 255, 10, 10);  // COB-ID, transType, inhibit, event
 
     PdoMapEntry tpdoEntries[] = {
         {0x2000, 0x01, 16},  // Example: index 0x2000, subindex 1, 16 bits
         {0x2001, 0x00, 8}    // Example: index 0x2001, subindex 0, 8 bits
     };
 
-    mapTPDO(0, tpdoEntries, 2);  // TPDO 1, entries, num entries
+    MapTPDO(0, tpdoEntries, 2);  // TPDO 1, entries, num entries
 }
 
 // -------------------------
 // Main test loop
 // -------------------------
 void loop() {
-    switch (currentTest) {
+    switch (current_test) {
             // ---------------------------------------------------------
 
         case TEST_INIT:
-            printHeader("Initialisation");
+            PrintHeader("Initialisation");
             Serial.println("Checking CAN initialisation...");
             delay(500);
 
-            sendNMT(0x01, 2);
+            // Node 2 starts Stopped, and Stopped can only go to Pre-op
+            SendNMT(NMTCommand::EnterPreOp, 2);
+            SendNMT(NMTCommand::Start, 2);
 
             // Basic sanity check
-            if (nodeOperatingMode == 0x01) {
-                printPass("Node started in Operational mode");
+            if (od_node_operating_mode == NMT_OPERATIONAL) {
+                PrintPass("Node started in Operational mode");
             } else {
-                printFail("Node did not start in STOPPED mode");
+                PrintFail("Node did not start in Operational mode");
             }
 
-            currentTest = TEST_SDO;
+            current_test = TEST_SDO;
             delay(1000);
             break;
 
             // ---------------------------------------------------------
 
         case TEST_SDO: {
-            printHeader("SDO Transmit");
+            PrintHeader("SDO Transmit");
 
             Serial.println("Writing SDO...");
             uint8_t mode = 67;
             // Write to 0x0001 0x00 the number 67
-            executeSDOWrite(
-                nodeID, 2, 0x0001, 0x00, sizeof(mode),
-                &mode);  // Node ID, targeted node, index, subindex, value, size of value
+            ExecuteSDOWrite(nodeID, 2, 0x0001, 0x00, sizeof(mode),
+                            &mode);  // Node ID, targeted node, index, subindex, size of value, value
 
             Serial.println("Reading SDO...");
-            uint8_t confirmation = 0;
             // Confirm it's changed
-            confirmation =
-                executeSDORead(nodeID, 2, 0x0001, 0x00);  // Node ID, targeted node, index, subindex
+            uint32_t confirmation_32 =
+                ExecuteSDORead(nodeID, 2, 0x0001, 0x00);  // Node ID, targeted node, index, subindex
+            uint8_t confirmation = (uint8_t)confirmation_32;
 
-            if (mode == confirmation)
-                printPass("SDO read/write OK");
-            else
-                printFail("SDO read/write failed");
+            if (mode == confirmation) {
+                PrintPass("SDO read/write OK");
+            } else {
+                PrintFail("SDO read/write failed");
+            }
 
-            currentTest = TEST_TPDO;
+            current_test = TEST_TPDO;
             delay(1000);
             break;
         }
@@ -158,28 +170,27 @@ void loop() {
             // ---------------------------------------------------------
 
         case TEST_TPDO: {
-            printHeader("PDO Transmission");
+            PrintHeader("PDO Transmission");
 
             Serial.println("Sending TPDO1...");
-            speed = 70;
-            brake = 120;
+            od_speed = 70;
+            od_brake = 120;
             delay(10);
 
-            uint32_t confirmSpeed32 = 0;
-            uint32_t confirmBrake32 = 0;
-            confirmSpeed32 =
-                executeSDORead(nodeID, 2, 0x2000, 0x01);  // Node ID, targeted node, index, subindex
-            confirmBrake32 =
-                executeSDORead(nodeID, 2, 0x2001, 0x00);  // Node ID, targeted node, index, subindex
-            uint16_t confirmSpeed16 = (uint16_t)confirmSpeed32;
-            uint8_t confirmBrake8 = (uint8_t)confirmBrake32;
+            uint32_t confirmSpeed_32 =
+                ExecuteSDORead(nodeID, 2, 0x2000, 0x01);  // Node ID, targeted node, index, subindex
+            uint32_t confirmBrake_32 =
+                ExecuteSDORead(nodeID, 2, 0x2001, 0x00);  // Node ID, targeted node, index, subindex
+            uint16_t confirmSpeed = (uint16_t)confirmSpeed_32;
+            uint8_t confirmBrake = (uint8_t)confirmBrake_32;
 
-            if (confirmSpeed16 == speed && confirmBrake8 == brake)
-                printPass("PDOs OK");
-            else
-                printFail("PDOs failed");
+            if (confirmSpeed == od_speed && confirmBrake == od_brake) {
+                PrintPass("PDOs OK");
+            } else {
+                PrintFail("PDOs failed");
+            }
 
-            currentTest = TEST_EMCY;
+            current_test = TEST_EMCY;
             delay(1000);
             break;
         }
@@ -187,73 +198,76 @@ void loop() {
             // ---------------------------------------------------------
 
         case TEST_EMCY: {
-            printHeader("EMCY Transmission");
+            PrintHeader("EMCY Transmission");
 
             Serial.println("Sending EMCY...");
-            sendEMCY(0x00, nodeID, 0x0000);  // Major minor / Node ID / Type
+            SendEMCY(EMCY_PRIORITY_MAJOR, nodeID, 0x00000000);  // Priority / Node ID / Error code
             delay(1000);
             Serial.println("Check node 2 operating mode to see if stopped");
 
-            currentTest = TEST_NMT;
+            current_test = TEST_NMT;
             delay(1000);
             break;
         }
             // ---------------------------------------------------------
 
         case TEST_NMT: {
-            printHeader("NMT Commands");
+            PrintHeader("NMT Commands");
 
             Serial.println("Sending PRE-OP...");
-            sendNMT(0x80, 2);
+            SendNMT(NMTCommand::EnterPreOp, 2);
             delay(1);
 
-            uint32_t node2_operating_mode = 0;
-            node2_operating_mode =
-                executeSDORead(nodeID, 2, 0x1000, 0x00);  // Node ID, targeted node, index, subindex
-            if (node2_operating_mode == 0x80)
-                printPass("PRE-OP accepted");
-            else
-                printFail("PRE-OP failed");
+            uint32_t node2OperatingMode_32 =
+                ExecuteSDORead(nodeID, 2, 0x1000, 0x00);  // Node ID, targeted node, index, subindex
+            if ((uint8_t)node2OperatingMode_32 == NMT_PRE_OPERATIONAL) {
+                PrintPass("PRE-OP accepted");
+            } else {
+                PrintFail("PRE-OP failed");
+            }
 
             Serial.println("Sending OPERATIONAL...");
-            sendNMT(0x01, 2);
+            SendNMT(NMTCommand::Start, 2);
             delay(1);
 
-            node2_operating_mode =
-                executeSDORead(nodeID, 2, 0x1000, 0x00);  // Node ID, targeted node, index, subindex
-            if (node2_operating_mode == 0x01)
-                printPass("Operational accepted");
-            else
-                printFail("Operational failed");
+            node2OperatingMode_32 =
+                ExecuteSDORead(nodeID, 2, 0x1000, 0x00);  // Node ID, targeted node, index, subindex
+            if ((uint8_t)node2OperatingMode_32 == NMT_OPERATIONAL) {
+                PrintPass("Operational accepted");
+            } else {
+                PrintFail("Operational failed");
+            }
 
             Serial.println("Sending STOP...");
-            sendNMT(0x02, 2);
+            SendNMT(NMTCommand::Stop, 2);
             delay(1000);
             Serial.println("Check node 2 operating mode to see if stopped");
 
-            currentTest = TEST_HEARTBEAT;
+            current_test = TEST_HEARTBEAT;
             delay(1000);
             break;
         }
             // ---------------------------------------------------------
 
         case TEST_HEARTBEAT: {
-            printHeader("Heartbeat Producer");
+            PrintHeader("Heartbeat Producer");
 
-            printHeartbeatTable();
+            PrintHeartbeatTable();
 
             // No direct API to check, so we simply confirm no crash
-            printPass("Check table to confirm pass");
+            PrintPass("Check table to confirm pass");
 
-            currentTest = TEST_COMPLETE;
+            current_test = TEST_COMPLETE;
             delay(1000);
             break;
         }
         // ---------------------------------------------------------
         case TEST_COMPLETE:
-            printHeader("ALL TESTS COMPLETE");
+            PrintHeader("ALL TESTS COMPLETE");
             Serial.println("CAN MREx protocol test finished.");
-            while (true) delay(1000);
+            while (true) {
+                delay(1000);
+            }
             break;
     }
 }
