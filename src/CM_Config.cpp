@@ -1,69 +1,84 @@
 /**
- * CAN MREX Configuration file 
+ * @file CM_Config.cpp
+ * @brief CAN MREx configuration.
  *
- * File:            CM_Config.cpp
- * Organisation:    MREX
- * Author:          Chiara Gillam
- * Date Created:    9/09/2025
- * Last Modified:   14/03/2026
- * Version:         1.13.0
+ * @details
+ * Installs and starts the TWAI driver at 500 kbps, then initialises the
+ * default PDOs, Object Dictionary and heartbeat consumer table.
  *
+ * @author Chiara Gillam
+ *
+ * @date_created     09/09/2025
+ * @date_modified    29/11/2026
+ *
+ * @version 2.0.0
+ *
+ * @organisation MREX
+ *
+ * @see CM_Config.h
+ * @see CM_PDO.h
+ * @see CM_ObjectDictionary.h
+ * @see CM_Heartbeat.h
  */
 
+#include "CM_Config.h"
+
 #include <driver/twai.h>
+
+#include "CM_Heartbeat.h"
 #include "CM_ObjectDictionary.h"
 #include "CM_PDO.h"
-#include "CM_Heartbeat.h"
 
+// --- TWAI queue lengths ---
+#define CAN_TX_QUEUE_LEN 5
+#define CAN_RX_QUEUE_LEN 5
 
-void initCANMREX(gpio_num_t TX_GPIO_NUM, gpio_num_t RX_GPIO_NUM, uint8_t nodeID){
-  Serial.println("CAN MREX intialising over (TWAI)");
+void InitCANMREx(gpio_num_t txGpioNum, gpio_num_t rxGpioNum, uint8_t nodeID) {
+    Serial.println("CAN MREx initialising over (TWAI)");
 
-  // General configuration
-  twai_general_config_t g_config = {
-    .mode = TWAI_MODE_NORMAL,
-    .tx_io = TX_GPIO_NUM,
-    .rx_io = RX_GPIO_NUM,
-    .clkout_io = TWAI_IO_UNUSED,
-    .bus_off_io = TWAI_IO_UNUSED,
-    .tx_queue_len = 5,
-    .rx_queue_len = 5,
-    .clkout_divider = 0,
-    .intr_flags = ESP_INTR_FLAG_LEVEL1
-  };
+    // General configuration
+    twai_general_config_t generalConfig = {.mode = TWAI_MODE_NORMAL,
+                                           .tx_io = txGpioNum,
+                                           .rx_io = rxGpioNum,
+                                           .clkout_io = TWAI_IO_UNUSED,
+                                           .bus_off_io = TWAI_IO_UNUSED,
+                                           .tx_queue_len = CAN_TX_QUEUE_LEN,
+                                           .rx_queue_len = CAN_RX_QUEUE_LEN,
+                                           .clkout_divider = 0,  // 0 = clock out disabled
+                                           .intr_flags = ESP_INTR_FLAG_LEVEL1};
 
-  // Timing configuration for 500 kbps
-  twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
+    // Timing configuration for 500 kbps
+    twai_timing_config_t timingConfig = TWAI_TIMING_CONFIG_500KBITS();
 
-  //Set filter for hardware filtering
-  twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+    // Set filter for hardware filtering
+    twai_filter_config_t filterConfig = TWAI_FILTER_CONFIG_ACCEPT_ALL();
 
-  // Install and start TWAI driver
-  if (twai_driver_install(&g_config, &t_config, &f_config) != ESP_OK) {
-    Serial.println("TWAI driver install failed");
-    while (true); // blink an led perhaps to show problem
-  }
-  if (twai_start() != ESP_OK) {
-    Serial.println("TWAI driver start failed");
-    while (true); // blink an led perhaps to show problem
-  }
+    // Install and start TWAI driver
+    if (twai_driver_install(&generalConfig, &timingConfig, &filterConfig) != ESP_OK) {
+        Serial.println("TWAI driver install failed");
+        while (true);  // TODO(Chiara): blink an LED to show the fault
+    }
+    if (twai_start() != ESP_OK) {
+        Serial.println("TWAI driver start failed");
+        while (true);  // TODO(Chiara): blink an LED to show the fault
+    }
 
-  //OPTIONAL: Debugging can be put in when needed
-  // uint32_t alerts_to_enable = TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_TX_IDLE | TWAI_ALERT_BUS_ERROR;
-  // if (twai_reconfigure_alerts(alerts_to_enable, NULL) == ESP_OK) {
-  //   Serial.println("TWAI alerts reconfigured");
-  // } else {
-  //   Serial.println("Failed to reconfigure alerts");
-  // }
+    // OPTIONAL: Debugging can be put in when needed
+    //  uint32_t alerts_to_enable = TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_TX_IDLE |
+    //  TWAI_ALERT_BUS_ERROR; if (twai_reconfigure_alerts(alerts_to_enable, NULL) == ESP_OK) {
+    //    Serial.println("TWAI alerts reconfigured");
+    //  } else {
+    //    Serial.println("Failed to reconfigure alerts");
+    //  }
 
-  //Initializes all TPDOs and RPDOs as disabled and clears runtime state
-  Serial.println("Initialising Default PDOs");
-  initDefaultPDOs(nodeID);
+    // Initializes all TPDOs and RPDOs as disabled and clears runtime state
+    Serial.println("Initialising Default PDOs");
+    InitDefaultPDOs(nodeID);
 
-  //Setup OD with default entries
-  Serial.println("Initialising Default Object Dictionary");
-  initDefaultOD();
+    // Setup OD with default entries
+    Serial.println("Initialising Default Object Dictionary");
+    InitDefaultOD();
 
-  Serial.println("Initialising Heartbeat Consumer Table");
-  setupHeartbeatConsumer();
- }
+    Serial.println("Initialising Heartbeat Consumer Table");
+    SetupHeartbeatConsumer();
+}
